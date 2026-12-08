@@ -26,7 +26,7 @@ use crate::{
             Inline, InlineHighlight, InlineState, code_insets, combine_highlights, fade_highlights,
             point_in_text_selection, text_runs, text_size_ranges,
         },
-        inline_flow::{InlineFlow, InlineFlowItem, slice_ranges},
+        inline_flow::{InlineFlow, InlineFlowItem, image_fallback, slice_ranges},
         range_highlight::{RangeHighlightFrame, RevealAt, RevealRequest},
         stream_fade::{StreamFadeFrame, TextLeafKey},
         text_view::handle_link_click,
@@ -2691,6 +2691,10 @@ impl Paragraph {
                 child_nodes.push(
                     img(node_cx.image_source(image))
                         .id(ix)
+                        .with_fallback({
+                            let url = image.url.clone();
+                            move || image_fallback(&url)
+                        })
                         .object_fit(ObjectFit::Contain)
                         .max_w(relative(1.))
                         .when_some(image.width, |this, width| this.w(width))
@@ -2906,6 +2910,7 @@ impl Paragraph {
 
                 items.push(InlineFlowItem::Image {
                     source: node_cx.image_source(image),
+                    url: image.url.clone(),
                     link: image.link.clone(),
                     title: image.title(),
                     width: image.width,

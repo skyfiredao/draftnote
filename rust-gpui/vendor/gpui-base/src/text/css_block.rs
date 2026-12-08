@@ -25,9 +25,10 @@ type NativeSizes = HashMap<(String, u32), Size<Pixels>>;
 
 fn has_native_block(block: &BlockNode, context: &NodeContext) -> bool {
     match block {
-        BlockNode::Paragraph(_)
-        | BlockNode::Heading { .. }
-        | BlockNode::Definition { .. }
+        BlockNode::Paragraph(p) | BlockNode::Heading { children: p, .. } => {
+            p.children.iter().any(|child| child.image.is_some())
+        }
+        BlockNode::Definition { .. }
         | BlockNode::Break { .. }
         | BlockNode::Unknown => false,
         BlockNode::Root { children, .. }
@@ -223,6 +224,18 @@ fn layout(
             right: padding(refinement.padding.right, body, rem),
         };
         let inner_width = (width - inset.left - inset.right).max(px(1.));
+        // Asset measurement needs the rendered view, which deferred layout does not retain.
+        let image_size_key = match block {
+            BlockNode::Paragraph(p) | BlockNode::Heading { children: p, .. }
+                if p.children.iter().any(|child| child.image.is_some()) =>
+            {
+                Some((
+                    format!("{}:{style:?}", block.to_markdown()),
+                    inner_width.as_f32().to_bits(),
+                ))
+            }
+            _ => None,
+        };
         let (content, content_size) = match block {
             BlockNode::CodeBlock(code) if code_frame => {
                 let measured = code_flow(code, index, context).measure_fractional(
@@ -239,9 +252,15 @@ fn layout(
             BlockNode::Paragraph(p) => {
                 let key = p.span.map(|span| TextLeafKey::block(span.start));
                 let inset = if index == 0 { first_line_inset } else { px(0.) };
-                let measured = paragraph_flow(p, key, context, cx)
-                    .first_line_inset(inset)
-                    .measure_fractional(inner_width, &style, window, cx);
+                let measured = if let Some(key) = &image_size_key
+                    && !measure_native
+                {
+                    native_sizes.get(key).copied().unwrap_or_default()
+                } else {
+                    paragraph_flow(p, key, context, cx)
+                        .first_line_inset(inset)
+                        .measure_fractional(inner_width, &style, window, cx)
+                };
                 (
                     Content::Text(p.clone(), key, inset),
                     size(inner_width, measured.height),
@@ -251,12 +270,18 @@ fn layout(
                 children: p, span, ..
             } => {
                 let key = span.map(|span| TextLeafKey::block(span.start));
-                let measured = paragraph_flow(p, key, context, cx).measure_fractional(
-                    inner_width,
-                    &style,
-                    window,
-                    cx,
-                );
+                let measured = if let Some(key) = &image_size_key
+                    && !measure_native
+                {
+                    native_sizes.get(key).copied().unwrap_or_default()
+                } else {
+                    paragraph_flow(p, key, context, cx).measure_fractional(
+                        inner_width,
+                        &style,
+                        window,
+                        cx,
+                    )
+                };
                 (Content::Text(p.clone(), key, px(0.)), measured)
             }
             BlockNode::Root { children, .. } | BlockNode::Blockquote { children, .. } => {
@@ -414,6 +439,11 @@ fn layout(
                 (Content::Native(block.clone()), measured)
             }
         };
+        if measure_native
+            && let Some(key) = image_size_key
+        {
+            native_sizes.insert(key, content_size);
+        }
         let node_size = size(width, inset.top + content_size.height + inset.bottom);
         let inner = Placed {
             origin: point(inset.left, inset.top),

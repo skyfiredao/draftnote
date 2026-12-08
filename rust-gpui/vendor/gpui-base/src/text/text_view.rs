@@ -2028,7 +2028,7 @@ mod tests {
         fn new(cx: &mut Context<Self>) -> Self {
             let text_view = cx.new(|cx| {
                 TextViewState::markdown(
-                    "Build Status ![inline image](https://example.com/image.svg) after",
+                    "Build Status ![inline image](data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='24'%20height='24'%3E%3Crect%20width='24'%20height='24'/%3E%3C/svg%3E) after",
                     cx,
                 )
             });
@@ -2071,7 +2071,7 @@ mod tests {
         );
         assert!(
             inline_bounds[1].left() - inline_bounds[0].right() < px(40.),
-            "unloaded inline image fallback should stay generic and compact"
+            "a loaded inline image should stay compact"
         );
     }
 
@@ -3503,7 +3503,7 @@ mod tests {
         let (content, cx) = cx.add_window_view(move |_, cx| LinkedImageRoot {
                 text_view: cx.new(|cx| {
                     TextViewState::markdown(
-                        r#"Before [<img src="https://example.com/image.svg" width="32" height="32">](https://example.com/image-link) after."#,
+                        r#"Before [<img src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='24'%20height='24'%3E%3Crect%20width='24'%20height='24'/%3E%3C/svg%3E" width="32" height="32">](https://example.com/image-link) after."#,
                         cx,
                     )
                 }),
