@@ -1,0 +1,58 @@
+[package]
+name = "draftnote-gpui"
+version = "0.5.0"
+edition = "2024"
+license = "GPL-3.0"
+publish = false
+
+[features]
+default = ["native-ui"]
+native-ui = ["dep:gpui-kit", "dep:gpui-apple", "diagrams"]
+diagrams = ["dep:merman"]
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "draftnote-gpui"
+path = "src/main.rs"
+required-features = ["native-ui"]
+
+[dependencies]
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["preserve_order"] }
+chrono = { version = "=0.4.45", features = ["serde"] }
+aes-gcm = "=0.11.1"
+aes-gcm-siv = "=0.12.1"
+base64 = "=0.23.1"
+rand = "=0.10.3"
+regex = "=1.13.1"
+sha1 = "=0.11.0"
+sha2 = "=0.11.1"
+hex = "=0.4.3"
+url = "=2.5.8"
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }
+reqwest = { version = "=0.13.5", default-features = false, features = ["native-tls", "gzip", "query"] }
+markdown = "=1.0.0"
+similar = "=2.7.0"
+merman = { version = "=0.10.0-alpha.1", optional = true, default-features = false, features = ["all-diagrams", "svg", "layout-cytoscape", "layout-elk", "math"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+gpui-kit = { version = "=0.9.0", optional = true, features = ["tree-sitter-markdown", "tree-sitter-markdown-inline", "tree-sitter-bash"] }
+gpui-http = { package = "gpui-pre-http-client", version = "=0.3.11" }
+futures = "=0.3.34"
+anyhow = "=1.0.104"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui-apple = { package = "gpui-pre-apple", version = "=0.3.11", optional = true, features = ["font-kit", "system-ui-text-fallback"] }
+
+[patch.crates-io]
+gpui-base = { path = "vendor/gpui-base" }
+gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
+
+[profile.release]
+debug = 0
+strip = "symbols"
+lto = "fat"
+opt-level = "z"
+codegen-units = 1

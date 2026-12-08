@@ -1,0 +1,10 @@
+This is a modified copy of gpui-base 0.9.0, originally distributed under Apache-2.0.
+Upstream source: https://github.com/longbridge/gpui-kit.
+
+Draftnote GPUI modifications include application-owned input typography and appearance,
+source-byte folding with selection and input mapping, source-editor geometry,
+fractional CSS-style native rich-text layout, code-preview contexts, inline alignment,
+task-list presentation, intrinsic table sizing, and public geometry test seams.
+Explanatory comments are removed from modified Rust files.
+
+The original Apache license is retained in LICENSE-APACHE.

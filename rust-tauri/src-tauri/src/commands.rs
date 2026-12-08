@@ -995,6 +995,8 @@ async fn export_view(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
+    #[cfg(all(target_os = "macos", feature = "desktop"))]
+    let builder = builder.menu(crate::about::menu);
     #[cfg(feature = "desktop")]
     let builder = builder.plugin(tauri_plugin_dialog::init());
     #[cfg(target_os = "android")]

@@ -1,0 +1,10 @@
+This is a modified copy of gpui-pre-apple 0.3.11, originally distributed under Apache-2.0.
+Upstream source: https://github.com/zed-industries/zed at f816e1f9263e3a8ef63c4baaa02e1441ce1c6038.
+
+Draftnote GPUI modifications:
+- Cargo.toml and src/gpui_apple.rs add the default-off system-ui-text-fallback feature.
+- src/text_system.rs and src/system_ui_text.rs reshape automatically selected Simplified Chinese system-UI display fallback runs using the corresponding text face.
+- Explanatory comments are removed from modified Rust files.
+
+The upstream Metal renderer, shaders, scene ABI and opacity behavior are unchanged.
+The original Apache license is retained in LICENSE-APACHE.

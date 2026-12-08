@@ -1,3 +1,6 @@
+#[cfg(any(test, all(target_os = "macos", feature = "desktop")))]
+mod about;
+
 pub mod app;
 pub mod config;
 pub mod conflict;
