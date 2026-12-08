@@ -446,8 +446,6 @@ pub fn all_meta_tags(metas: &[NoteMeta]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aes_gcm::aead::OsRng;
-    use aes_gcm::{Aes256Gcm, KeyInit};
     use chrono::{TimeZone, Timelike};
 
     fn sample(id: &str, title: &str, tags: &[&str]) -> Note {
@@ -494,10 +492,30 @@ mod tests {
     }
 
     #[test]
+    fn legacy_encrypted_go_fixture_is_byte_compatible() {
+        let fixture = br#"{"id":"note-a","title":"fixture","tags":[],"created":"2026-09-01T00:00:00Z","updated":"2026-09-01T00:00:00Z","body":["yk39X/92i/+plwU75MsTy2ib1vawraWryiCYNtPzAVeA","BDcZQ9fJiMtJiEHAdMKVcaEUOFY6Ysw="],"body_encryption_version":1,"body_key_check":"SxBUFVOEQQjcZilAe0AStP7nNiVsl2njkS4/RBihNNHDInXvRbw="}"#;
+        let key = crate::config::encryption_key("012345");
+        let decoded = decode_remote(fixture, Some(&key)).unwrap();
+        assert_eq!(decoded.body, "first paragraph\n\n正文\n");
+        let actual: serde_json::Value =
+            serde_json::from_slice(&encode_remote(&decoded, Some(&key)).unwrap()).unwrap();
+        let expected: serde_json::Value = serde_json::from_slice(fixture).unwrap();
+        for field in ["body", "body_encryption_version", "body_key_check"] {
+            assert_eq!(actual[field], expected[field], "{field}");
+        }
+        assert!(decode_remote(fixture, None).is_err());
+        assert!(decode_remote(fixture, Some(&crate::config::encryption_key("999999"))).is_err());
+        let tampered = String::from_utf8(fixture.to_vec())
+            .unwrap()
+            .replace("yk39X/", "zk39X/");
+        assert!(decode_remote(tampered.as_bytes(), Some(&key)).is_err());
+    }
+
+    #[test]
     fn encrypted_remote_round_trip_preserves_body_and_segment_ciphertext() {
         let mut input = sample("n1", "title", &[]);
         input.body = "first paragraph\n\nsecond paragraph\n".to_string();
-        let key: [u8; 32] = Aes256Gcm::generate_key(&mut OsRng).into();
+        let key: [u8; 32] = rand::random();
         let first = encode_remote(&input, Some(&key)).unwrap();
         let decoded = decode_remote(&first, Some(&key)).unwrap();
         assert_eq!(decoded.body, input.body);
@@ -512,7 +530,7 @@ mod tests {
         assert_eq!(first_segments[0], second_segments[0]);
         assert_ne!(first_segments[1], second_segments[1]);
         assert!(decode_remote(&first, None).is_err());
-        let wrong_key: [u8; 32] = Aes256Gcm::generate_key(&mut OsRng).into();
+        let wrong_key: [u8; 32] = rand::random();
         assert_ne!(key, wrong_key);
         assert!(decode_remote(&first, Some(&wrong_key)).is_err());
     }

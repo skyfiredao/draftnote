@@ -1,6 +1,6 @@
 use crate::note::{self, Note, NoteMeta};
 use chrono::{DateTime, Utc};
-use rand::RngCore;
+use rand::Rng;
 use regex::Regex;
 use std::collections::BTreeMap;
 use std::fs;
@@ -88,7 +88,7 @@ impl Store {
 
     pub fn new_id(&self) -> Result<String, StoreError> {
         let mut b = [0u8; 2];
-        rand::thread_rng().fill_bytes(&mut b);
+        rand::rng().fill_bytes(&mut b);
         let stamp = (self.now)().format("%Y%m%d-%H%M%S");
         Ok(format!("{stamp}-{:02x}{:02x}", b[0], b[1]))
     }

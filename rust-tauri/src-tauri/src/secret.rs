@@ -1,8 +1,9 @@
-use aes_gcm::aead::{Aead, KeyInit, OsRng};
-use aes_gcm::{AeadCore, Aes256Gcm, Key, Nonce};
-use aes_gcm_siv::{Aes256GcmSiv, Key as SivKey, Nonce as SivNonce};
+use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::{Aes256Gcm, Nonce};
+use aes_gcm_siv::{Aes256GcmSiv, Nonce as SivNonce};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
+use rand::TryRng;
 
 const VERSION: u8 = 0x01;
 
@@ -30,14 +31,17 @@ impl std::fmt::Display for SecretError {
 impl std::error::Error for SecretError {}
 
 fn cipher(key: &[u8; 32]) -> Aes256Gcm {
-    Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key))
+    Aes256Gcm::new(key.into())
 }
 
 pub fn seal_with(key: &[u8; 32], plaintext: &str) -> Result<String, SecretError> {
     if plaintext.is_empty() {
         return Ok(String::new());
     }
-    let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+    let mut nonce = Nonce::default();
+    rand::rngs::SysRng
+        .try_fill_bytes(&mut nonce)
+        .map_err(|_| SecretError::Crypto)?;
     let ct = cipher(key)
         .encrypt(&nonce, plaintext.as_bytes())
         .map_err(|_| SecretError::Crypto)?;
@@ -62,10 +66,11 @@ pub fn open_with(key: &[u8; 32], blob: &str) -> Result<String, SecretError> {
     if raw.len() < 1 + NONCE_SIZE {
         return Err(SecretError::TooShort);
     }
-    let nonce = Nonce::from_slice(&raw[1..1 + NONCE_SIZE]);
+    let mut nonce = Nonce::default();
+    nonce.copy_from_slice(&raw[1..1 + NONCE_SIZE]);
     let ct = &raw[1 + NONCE_SIZE..];
     let pt = cipher(key)
-        .decrypt(nonce, ct)
+        .decrypt(&nonce, ct)
         .map_err(|_| SecretError::Crypto)?;
     String::from_utf8(pt).map_err(|_| SecretError::Crypto)
 }
@@ -75,12 +80,13 @@ pub fn seal_segment(key: &[u8; 32], note_id: &str, plaintext: &str) -> Result<St
 
     let digest =
         Sha256::digest([b"draftnote-segment-v1\0".as_slice(), note_id.as_bytes()].concat());
-    let nonce = SivNonce::from_slice(&digest[..12]);
+    let mut nonce = SivNonce::default();
+    nonce.copy_from_slice(&digest[..NONCE_SIZE]);
     let aad = segment_aad(note_id);
-    let cipher = Aes256GcmSiv::new(SivKey::<Aes256GcmSiv>::from_slice(key));
+    let cipher = Aes256GcmSiv::new(key.into());
     let ciphertext = cipher
         .encrypt(
-            nonce,
+            &nonce,
             aes_gcm_siv::aead::Payload {
                 msg: plaintext.as_bytes(),
                 aad: &aad,
@@ -99,12 +105,13 @@ pub fn open_segment(key: &[u8; 32], note_id: &str, blob: &str) -> Result<String,
     }
     let digest =
         Sha256::digest([b"draftnote-segment-v1\0".as_slice(), note_id.as_bytes()].concat());
-    let nonce = SivNonce::from_slice(&digest[..12]);
+    let mut nonce = SivNonce::default();
+    nonce.copy_from_slice(&digest[..NONCE_SIZE]);
     let aad = segment_aad(note_id);
-    let cipher = Aes256GcmSiv::new(SivKey::<Aes256GcmSiv>::from_slice(key));
+    let cipher = Aes256GcmSiv::new(key.into());
     let plaintext = cipher
         .decrypt(
-            nonce,
+            &nonce,
             aes_gcm_siv::aead::Payload {
                 msg: &ciphertext,
                 aad: &aad,
@@ -128,7 +135,7 @@ mod tests {
 
     #[test]
     fn deterministic_segment_encryption_is_stable_and_authenticated() {
-        let key: [u8; 32] = Aes256Gcm::generate_key(&mut OsRng).into();
+        let key: [u8; 32] = rand::random();
         let first = seal_segment(&key, "note-a", "same paragraph").unwrap();
         let repeated = seal_segment(&key, "note-a", "same paragraph").unwrap();
         let other_note = seal_segment(&key, "note-b", "same paragraph").unwrap();
@@ -159,10 +166,17 @@ mod tests {
         let pt = [0u8; 16];
         let expected_ct = "cea7403d4d606b6e074ec5d3baf39d18";
         let expected_tag = "d0d1c8a799996bf0265b98b5d48ab919";
-        let c = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&key));
-        let out = c.encrypt(Nonce::from_slice(&iv), pt.as_ref()).unwrap();
+        let c = Aes256Gcm::new((&key).into());
+        let out = c.encrypt(&iv.into(), pt.as_ref()).unwrap();
         let expected: Vec<u8> = from_hex(&format!("{expected_ct}{expected_tag}"));
         assert_eq!(out, expected, "aes-256-gcm primitive must match NIST KAT");
+    }
+
+    #[test]
+    fn opens_legacy_v1_nist_blob() {
+        let blob = "AQAAAAAAAAAAAAAAAM6nQD1NYGtuB07F07rznRjQ0cinmZlr8CZbmLXUirkZ";
+        assert_eq!(open_with(&[0; 32], blob).unwrap(), "\0".repeat(16));
+        assert_eq!(open_with(&[1; 32], blob), Err(SecretError::Crypto));
     }
 
     fn test_key() -> [u8; 32] {

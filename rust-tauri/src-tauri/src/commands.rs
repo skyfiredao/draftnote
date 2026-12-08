@@ -1,4 +1,6 @@
 use crate::app::{self, App, Revision};
+#[cfg(target_os = "android")]
+use crate::android_storage::AndroidStorage;
 #[cfg(feature = "desktop")]
 use crate::app::{ExportFormat, ExportView, ExportViewKind};
 use crate::config::{self, Config, PublicConfig};
@@ -298,8 +300,50 @@ fn parse_export_format(format: &str) -> Result<ExportFormat, String> {
 
 #[tauri::command]
 fn get_config(state: State<'_, AppState>) -> PublicConfig {
-    let root = state.inner.lock().unwrap().root.clone();
+    let inner = state.inner.lock().unwrap();
+    #[cfg(target_os = "android")]
+    if inner.root.as_os_str().is_empty() {
+        return inner.cfg.public();
+    }
+    let root = inner.root.clone();
     config::load_config(&root).public()
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn android_storage_ready(
+    state: State<'_, AppState>,
+    storage: State<'_, AndroidStorage>,
+    app_handle: AppHandle,
+    request: bool,
+) -> Result<bool, String> {
+    if state.inner.lock().unwrap().app.is_some() {
+        return Ok(true);
+    }
+    let status = storage.status().await?;
+    if !status.granted {
+        if request {
+            storage.request().await?;
+        }
+        return Ok(false);
+    }
+    let root = PathBuf::from(status.root.ok_or("Shared storage path unavailable")?);
+    if !root.is_absolute() || root.as_os_str().is_empty() {
+        return Err("Invalid shared storage path".to_string());
+    }
+    let cfg = config::load_config(&root);
+    let built = build_app(&app_handle, &cfg, &root)?;
+    {
+        let mut inner = state.inner.lock().unwrap();
+        inner.root = root;
+        inner.cfg = cfg.clone();
+        inner.app = Some(built);
+        inner.encryption_unlocked = true;
+        inner.encryption_busy = cfg.encryption_transition;
+        inner.encryption_failures = cfg.encryption_failures;
+        inner.encryption_locked_until = cfg.encryption_locked_until;
+    }
+    Ok(true)
 }
 
 #[tauri::command]
@@ -328,6 +372,10 @@ async fn configure(
 ) -> Result<(), String> {
     let _sync_guard = state.sync_gate.lock_remote().await?;
     let root = state.inner.lock().unwrap().root.clone();
+    #[cfg(target_os = "android")]
+    if root.as_os_str().is_empty() {
+        return Err("Grant shared storage access first".to_string());
+    }
     let old_cfg = config::load_config(&root);
     if !settings_pin_valid(
         &encryption_pin,
@@ -949,18 +997,28 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(feature = "desktop")]
     let builder = builder.plugin(tauri_plugin_dialog::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(crate::android_storage::init());
     let builder = builder.setup(|app| {
         let handle = app.handle().clone();
         #[cfg(feature = "desktop")]
         let root = default_root();
-        #[cfg(not(feature = "desktop"))]
+        #[cfg(target_os = "ios")]
         let root = app
             .path()
             .app_data_dir()
             .expect("app_data_dir")
             .join("draftnote");
+        #[cfg(target_os = "android")]
+        let root = PathBuf::new();
+        #[cfg(not(target_os = "android"))]
         let cfg = config::load_config(&root);
+        #[cfg(target_os = "android")]
+        let cfg = Config::default();
+        #[cfg(not(target_os = "android"))]
         let built = build_app(&handle, &cfg, &root).ok();
+        #[cfg(target_os = "android")]
+        let built = None;
         app.manage(AppState {
             inner: Mutex::new(Inner {
                 app: built,
@@ -1013,8 +1071,40 @@ pub fn run() {
         import_from_files,
         export_view,
     ]);
-    #[cfg(not(feature = "desktop"))]
+    #[cfg(target_os = "ios")]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        get_config,
+        begin_settings_validation,
+        settings_closed,
+        configure,
+        list_notes,
+        all_tags,
+        notes_by_tag,
+        search_notes,
+        load_note,
+        create_note,
+        update_note,
+        delete_note,
+        duplicate_note,
+        set_pinned,
+        set_note_file_type,
+        set_trashed,
+        purge_expired_trash,
+        push_note,
+        push_delete,
+        revision_list,
+        revision_diff,
+        revision_body,
+        restore_revision,
+        validate_sync,
+        check_remote_mismatch,
+        reclone_server,
+        acknowledge_remote_mismatch,
+        verify_encryption_pin,
+    ]);
+    #[cfg(target_os = "android")]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        android_storage_ready,
         get_config,
         begin_settings_validation,
         settings_closed,

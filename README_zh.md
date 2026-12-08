@@ -134,7 +134,7 @@ docker run --rm -p 8080:8080 \
 工具链：
 
 - Rust（stable）
-- Node 20+
+- Node 26 LTS（构建和测试）
 - Tauri CLI：`cargo install tauri-cli --version '^2'`
 
 安装前端依赖：

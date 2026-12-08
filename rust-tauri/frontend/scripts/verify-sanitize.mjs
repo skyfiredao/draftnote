@@ -7,13 +7,13 @@ const DOMPurify = createDOMPurify(dom.window);
 
 const renderer = new marked.Renderer();
 const defaultCode = renderer.code.bind(renderer);
-renderer.code = function (code, lang, escaped) {
+renderer.code = function (token) {
+  const { text: code, lang } = token;
   const language = (lang || "").split(/\s+/)[0];
   if (language === "mermaid") {
-    const src = typeof code === "string" ? code : (code && code.text) || "";
-    return '<pre class="mermaid">' + escape(src) + "</pre>";
+    return '<pre class="mermaid">' + escape(code) + "</pre>";
   }
-  return defaultCode(code, lang, escaped);
+  return defaultCode(token);
 };
 marked.use({ renderer });
 

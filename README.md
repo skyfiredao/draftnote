@@ -134,7 +134,7 @@ The server also accepts `Authorization: token <token>` for clients that were con
 Toolchain:
 
 - Rust (stable)
-- Node 20+
+- Node 26 LTS for building and testing
 - Tauri CLI: `cargo install tauri-cli --version '^2'`
 
 Install frontend dependencies:

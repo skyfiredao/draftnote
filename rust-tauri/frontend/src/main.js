@@ -27,13 +27,13 @@ import "prismjs/components/prism-json";
 
 const markedRenderer = new marked.Renderer();
 const defaultCodeRenderer = markedRenderer.code.bind(markedRenderer);
-markedRenderer.code = function (code, lang, escaped) {
+markedRenderer.code = function (token) {
+  const { text: code, lang } = token;
   const language = (lang || "").split(/\s+/)[0];
   if (language === "mermaid") {
-    const src = typeof code === "string" ? code : (code && code.text) || "";
-    return '<pre class="mermaid">' + escapeHtml(src) + "</pre>";
+    return '<pre class="mermaid">' + escapeHtml(code) + "</pre>";
   }
-  return defaultCodeRenderer(code, lang, escaped);
+  return defaultCodeRenderer(token);
 };
 marked.use({ renderer: markedRenderer });
 
@@ -78,6 +78,8 @@ function initMermaid() {
   const dark = document.documentElement.getAttribute("data-theme") === "dark";
   mermaid.initialize({
     startOnLoad: false,
+    layout: "elk",
+    look: "classic",
     theme: dark ? "dark" : "default",
     securityLevel: "antiscript",
     fontFamily:
@@ -103,6 +105,7 @@ import {
 } from "./settings-pin.js";
 
 const go = {
+  AndroidStorageReady: (request) => invoke("android_storage_ready", { request }),
   GetConfig: () => invoke("get_config"),
   BeginSettingsValidation: () => invoke("begin_settings_validation"),
   SettingsClosed: () => invoke("settings_closed"),
@@ -734,7 +737,7 @@ function detectPlatform() {
   const touch = navigator.maxTouchPoints || 0;
   const isIOS =
     /iPhone|iPad|iPod/.test(ua) || (touch > 1 && /Macintosh|Mac OS X/.test(ua));
-  if (isIOS) document.body.classList.add("mobile");
+  if (isIOS || /Android/.test(ua)) document.body.classList.add("mobile");
 }
 
 function currentFileType() {
@@ -1594,14 +1597,49 @@ applyFontSize(getFontSize());
 setupSplitters();
 initEditor("");
 if (go) {
-  (async () => {
-    await loadAll();
-    const visible = visibleNotes();
-    if (visible.length > 0) {
-      await openNote(visible[0].id);
+  const isAndroid = /Android/.test(navigator.userAgent || "");
+  let storageReady = !isAndroid;
+  let storageChecking = false;
+  async function startWithStorage(request = false) {
+    if (storageReady || storageChecking) return;
+    storageChecking = true;
+    const gate = document.getElementById("android-storage-gate");
+    try {
+      if (!(await go.AndroidStorageReady(request))) {
+        gate.classList.remove("hidden");
+        return;
+      }
+      await loadAll();
+      const visible = visibleNotes();
+      if (visible.length > 0) await openNote(visible[0].id);
+      storageReady = true;
+      gate.classList.add("hidden");
+      if (editor) editor.focus();
+    } catch (e) {
+      document.getElementById("android-storage-message").textContent = String(e);
+      gate.classList.remove("hidden");
+    } finally {
+      storageChecking = false;
     }
-    if (editor) editor.focus();
-  })();
+  }
+  if (isAndroid) {
+    document.getElementById("android-storage-gate").classList.remove("hidden");
+    document.getElementById("android-storage-grant").addEventListener("click", () => startWithStorage(true));
+    window.addEventListener("focus", () => startWithStorage());
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) startWithStorage();
+    });
+    startWithStorage();
+  } else {
+    (async () => {
+      await loadAll();
+      const visible = visibleNotes();
+      if (visible.length > 0) {
+        await openNote(visible[0].id);
+      }
+      if (editor) editor.focus();
+    })();
+  }
   listen("notes-changed", () => {
     if (document.getElementById("settings-modal").classList.contains("hidden")) {
       loadAll();

@@ -7,6 +7,10 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <div id="android-storage-gate" class="hidden" role="dialog" aria-modal="true" aria-label="Shared storage access">
+      <p id="android-storage-message">Allow DraftNote to manage files to use Documents/Draftnote for your notes and settings.</p>
+      <button id="android-storage-grant" type="button">Grant file access</button>
+    </div>
     <div id="sync-error-msg" class="hidden" role="alert"></div>
     <div id="app">
       <nav id="nav" tabindex="0">

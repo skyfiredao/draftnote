@@ -7,8 +7,11 @@ pub mod secret;
 pub mod sync;
 pub mod syncclient;
 
-#[cfg(any(feature = "desktop", target_os = "ios"))]
+#[cfg(target_os = "android")]
+pub mod android_storage;
+
+#[cfg(any(feature = "desktop", target_os = "ios", target_os = "android"))]
 pub mod commands;
 
-#[cfg(any(feature = "desktop", target_os = "ios"))]
+#[cfg(any(feature = "desktop", target_os = "ios", target_os = "android"))]
 pub use commands::run;

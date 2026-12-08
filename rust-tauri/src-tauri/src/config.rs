@@ -521,6 +521,20 @@ mod tests {
     }
 
     #[test]
+    fn legacy_pin_go_fixture_loads_and_validates() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            config_path(dir.path()),
+            br#"{"username":"fixture-user","encryption_pin_secret":"AQABAgMEBQYHCAkKC6M+P2fNh45npk5kvZ5UpVr/dl/Bbxg="}"#,
+        )
+        .unwrap();
+        assert_eq!(load_config(dir.path()).encryption_pin, "012345");
+        assert!(check_encryption_pin(dir.path(), "012345").unwrap());
+        assert!(!check_encryption_pin(dir.path(), "999999").unwrap());
+        assert_eq!(load_config(dir.path()).encryption_pin, "012345");
+    }
+
+    #[test]
     fn config_save_load_round_trips_token() {
         let dir = tempfile::tempdir().unwrap();
         let cfg = Config {

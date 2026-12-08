@@ -779,8 +779,6 @@ fn to_str(b: &[u8]) -> String {
 mod tests {
     use super::*;
     use crate::note::Note;
-    use aes_gcm::aead::OsRng;
-    use aes_gcm::{Aes256Gcm, KeyInit};
     use base64::engine::general_purpose::STANDARD as B64;
     use base64::Engine;
     use chrono::Utc;
@@ -789,7 +787,7 @@ mod tests {
     use tokio::net::TcpListener;
 
     fn test_key() -> [u8; 32] {
-        Aes256Gcm::generate_key(&mut OsRng).into()
+        rand::random()
     }
 
     struct FakeState {
